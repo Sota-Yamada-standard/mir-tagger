@@ -17,6 +17,8 @@ import urllib.request
 import urllib.error
 import urllib.parse
 
+from src.config import Config
+
 # Jikan API設定
 JIKAN_BASE_URL = "https://api.jikan.moe/v4"
 JIKAN_RATE_LIMIT = 0.34  # 3 requests/sec → 0.34秒間隔
@@ -347,7 +349,7 @@ class AnisongMatcher:
         """
         self.cache = AnisongCache(cache_dir)
         self.client = JikanClient()
-        self.online_search = online_search if online_search is not None else self.DEFAULT_ONLINE_SEARCH
+        self.online_search = (online_search if online_search is not None else self.DEFAULT_ONLINE_SEARCH) and not Config.offline()
     
     def is_anime_song(self, title: str, artist: str = None) -> Tuple[bool, Optional[Dict]]:
         """

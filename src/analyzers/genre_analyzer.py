@@ -9,11 +9,12 @@ from typing import Dict, Any, List, Tuple, Optional
 from src.core.base_analyzer import BaseAnalyzer, AnalyzerRegistry
 import essentia.standard as es
 
-# PANNsのインポート（オプショナル）
+# PANNsは遅延読込（import 時の自動ダウンロードを避ける。src/utils/panns_loader.py）
+from src.config import Config
+from src.utils.panns_loader import panns_available, load_audio_tagging
 try:
-    from panns_inference import AudioTagging
     import librosa
-    PANNS_AVAILABLE = True
+    PANNS_AVAILABLE = panns_available()
 except ImportError:
     PANNS_AVAILABLE = False
 
@@ -167,7 +168,7 @@ class GenreAnalyzer(BaseAnalyzer):
         use_musicnn: bool = True,
         custom_rules: Dict = None,
         device: str = "auto",
-        musicnn_model_path: str = "/Users/hanyanty/essentia_models/msd-musicnn-1.pb"
+        musicnn_model_path: Optional[str] = None
     ):
         """
         Args:
@@ -177,14 +178,17 @@ class GenreAnalyzer(BaseAnalyzer):
             use_musicnn: MusiCNNモデルを使用するか
             custom_rules: カスタムルール辞書
             device: PANNsの実行デバイス ("auto", "mps", "cpu")
-            musicnn_model_path: MusiCNNモデルのパス
+            musicnn_model_path: MusiCNNモデルのパス（None なら設定値の essentia モデル dir / msd-musicnn-1.pb）
         """
         self.threshold = threshold
         self.max_genres = max_genres
         self.use_panns = use_panns and PANNS_AVAILABLE
         self.use_musicnn = use_musicnn and MUSICNN_AVAILABLE
         self.custom_rules = custom_rules or {}
-        self.musicnn_model_path = musicnn_model_path
+        self.musicnn_model_path = (
+            str(Path(musicnn_model_path).expanduser()) if musicnn_model_path
+            else str(Config.essentia_models_dir() / "msd-musicnn-1.pb")
+        )
         
         # デバイス自動検出
         if device == "auto":
@@ -199,10 +203,7 @@ class GenreAnalyzer(BaseAnalyzer):
     def _get_panns_model(self):
         """PANNsモデルを取得（遅延ロード）"""
         if GenreAnalyzer._panns_model is None and self.use_panns:
-            GenreAnalyzer._panns_model = AudioTagging(
-                checkpoint_path=None, 
-                device=self.device
-            )
+            GenreAnalyzer._panns_model = load_audio_tagging(device=self.device)
         return GenreAnalyzer._panns_model
     
     def _get_musicnn_model(self):

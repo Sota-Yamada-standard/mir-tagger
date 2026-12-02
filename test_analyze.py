@@ -10,13 +10,25 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from src.main import analyze_file
+from src.config import Config
 from src.analyzers import list_analyzers
 import json
 
 
+def pick_sample() -> Path:
+    """第1引数のファイル、無ければ tests/samples/ の最初の対応ファイル"""
+    if len(sys.argv) > 1:
+        return Path(sys.argv[1]).expanduser()
+    samples = Path(__file__).parent / "tests" / "samples"
+    for f in sorted(samples.glob("*")) if samples.exists() else []:
+        if f.suffix.lower() in Config.SUPPORTED_FORMATS:
+            return f
+    return samples / "(no sample)"
+
+
 def main():
-    # サンプルファイル
-    sample_file = Path(__file__).parent / "tests" / "samples" / "10 星間飛行.mp3"
+    # サンプルファイル（使い方: python test_analyze.py [音楽ファイル]）
+    sample_file = pick_sample()
     
     print("=" * 60)
     print("MIR - Music Information Retrieval テスト")

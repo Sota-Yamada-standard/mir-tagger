@@ -5,17 +5,19 @@
 
 使用例:
   # 基本的な使い方
-  python batch_analyze.py /path/to/music -w --backup
+  python batch_analyze.py /path/to/music -w
 
   # rekordboxプレイリスト/再生履歴から優先処理
-  python batch_analyze.py --from-rekordbox rekordbox.xml -w --backup -j 6
+  python batch_analyze.py --from-rekordbox rekordbox.xml -w -j 6
 
   # 処理済みスキップ（再実行時）
-  python batch_analyze.py /path/to/music -w --backup --skip-tagged -j 6
+  python batch_analyze.py /path/to/music -w --skip-tagged -j 6
 
   # 残りの曲を処理
-  python batch_analyze.py --from-rekordbox rekordbox.xml --remaining -w --backup -j 6
+  python batch_analyze.py --from-rekordbox rekordbox.xml --remaining -w -j 6
 """
+import os
+import shutil
 import sys
 import argparse
 import time
@@ -27,7 +29,7 @@ import multiprocessing as mp
 sys.path.insert(0, str(Path(__file__).parent))
 
 from src.main import analyze_file
-from src.metadata.tag_writer import TagWriter
+from src.metadata.tag_writer import TagWriter, add_backup_arguments, warn_no_backup
 from src.config import Config
 
 
@@ -145,6 +147,22 @@ def format_time(seconds: float) -> str:
         return f"{seconds/3600:.1f}時間"
 
 
+def check_backup_space(files: List[str]) -> bool:
+    """バックアップ先の空き容量が対象合計サイズ以上か確認する"""
+    total = sum(Path(f).stat().st_size for f in files if Path(f).exists())
+    backup_dir = Config.backup_dir()
+    probe = backup_dir
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    free = shutil.disk_usage(probe).free
+    print(f"💾 Backup dir: {backup_dir}  (need {total / 1e9:.2f}GB, free {free / 1e9:.2f}GB)")
+    if free < total:
+        print("❌ Not enough free space for backups. Free up space, use --backup-dir, "
+              "or pass --no-backup explicitly.")
+        return False
+    return True
+
+
 def process_file_wrapper(task_args):
     """imap用ラッパー（グローバルスコープ必須）"""
     return process_file(*task_args)
@@ -157,13 +175,13 @@ def main():
         epilog="""
 例:
   # 基本的な使い方
-  python batch_analyze.py /path/to/music -w --backup
+  python batch_analyze.py /path/to/music -w
 
   # rekordboxから優先処理
-  python batch_analyze.py --from-rekordbox rekordbox.xml -w --backup -j 6
+  python batch_analyze.py --from-rekordbox rekordbox.xml -w -j 6
 
   # 処理済みスキップ
-  python batch_analyze.py /path/to/music -w --backup --skip-tagged
+  python batch_analyze.py /path/to/music -w --skip-tagged
         """
     )
     
@@ -183,8 +201,9 @@ def main():
     # 処理オプション
     parser.add_argument('-w', '--write', action='store_true',
                         help='Write tags to files')
-    parser.add_argument('--backup', action='store_true',
-                        help='Create backup before writing')
+    add_backup_arguments(parser)
+    parser.add_argument('--offline', action='store_true',
+                        help='No external network (MusicBrainz/Jikan/model downloads)')
     parser.add_argument('--field', choices=['comment', 'grouping'], 
                         default='comment', help='Tag field')
     parser.add_argument('--skip-tagged', action='store_true',
@@ -201,6 +220,11 @@ def main():
                         help='Show files to process without processing')
     
     args = parser.parse_args()
+    # ワーカー（spawn）にも伝わるよう環境変数で渡す
+    if args.offline:
+        os.environ['MIR_TAGGER_OFFLINE'] = '1'
+    if args.backup_dir:
+        os.environ['MIR_TAGGER_BACKUP_DIR'] = args.backup_dir
     
     # ファイルリスト取得
     if args.from_rekordbox:
@@ -284,6 +308,14 @@ def main():
         if len(files) > 20:
             print(f"  ... and {len(files) - 20} more")
         return
+    
+    # 書込時はバックアップの空き容量を開始前に確認（足りなければ書込前に停止）
+    if args.write:
+        if args.backup:
+            if not check_backup_space(files):
+                return
+        else:
+            warn_no_backup()
     
     # 処理実行
     print(f"\n🔄 Processing {len(files)} files... (jobs: {args.jobs})")

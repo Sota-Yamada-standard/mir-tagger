@@ -2,10 +2,12 @@
 ムード解析アナライザー
 Essentia TensorFlowのムード専用モデルを使用
 """
+import sys
 import numpy as np
 from pathlib import Path
 from typing import Dict, Any, List, Tuple
 from src.core.base_analyzer import BaseAnalyzer, AnalyzerRegistry
+from src.config import Config
 
 try:
     from essentia.standard import TensorflowPredictMusiCNN, TensorflowPredict2D
@@ -38,7 +40,6 @@ class MoodAnalyzer(BaseAnalyzer):
     MIN_CONFIDENCE = 0.5     # 最低限の自信度（曖昧な場合に最高スコアを採用する閾値）
     
     # モデルパス
-    MODELS_DIR = Path("/Users/hanyanty/essentia_models")
     MUSICNN_MODEL = "msd-musicnn-1.pb"
     MOOD_MODELS = {
         "happy": "mood_happy-msd-musicnn-1.pb",
@@ -77,7 +78,7 @@ class MoodAnalyzer(BaseAnalyzer):
         """
         self.mood_threshold = mood_threshold
         self.min_confidence = min_confidence
-        self.models_dir = Path(models_dir) if models_dir else self.MODELS_DIR
+        self.models_dir = Path(models_dir).expanduser() if models_dir else Config.essentia_models_dir()
     
     def _get_musicnn_model(self):
         """MusiCNN特徴量抽出モデルを取得"""
@@ -85,13 +86,25 @@ class MoodAnalyzer(BaseAnalyzer):
             return None
         if MoodAnalyzer._musicnn_model is None:
             model_path = self.models_dir / self.MUSICNN_MODEL
-            if model_path.exists():
+            if not model_path.exists():
+                self._warn_models_missing()
+            else:
                 MoodAnalyzer._musicnn_model = TensorflowPredictMusiCNN(
                     graphFilename=str(model_path),
                     output='model/dense/BiasAdd'  # 特徴量レイヤー
                 )
         return MoodAnalyzer._musicnn_model
     
+    _warned_missing = False
+
+    def _warn_models_missing(self):
+        """モデルが無いときの案内（初回だけ）"""
+        if not MoodAnalyzer._warned_missing:
+            MoodAnalyzer._warned_missing = True
+            print(f"[mir-tagger] {self.models_dir} に essentia モデルがありません。"
+                  f"mood をスキップします（MIR_TAGGER_ESSENTIA_MODELS_DIR で指定可）。",
+                  file=sys.stderr)
+
     def _get_mood_model(self, mood_name: str):
         """ムード分類モデルを取得"""
         if not ESSENTIA_TF_AVAILABLE:

@@ -9,23 +9,45 @@ from pathlib import Path
 # プロジェクトルートをパスに追加
 sys.path.insert(0, str(Path(__file__).parent))
 
+import shutil
+import tempfile
+
 from src.main import analyze_file
+from src.config import Config
 from src.metadata.tag_writer import TagWriter
 
 
+def pick_sample() -> Path:
+    """第1引数のファイル、無ければ tests/samples/ の最初の対応ファイル"""
+    if len(sys.argv) > 1:
+        return Path(sys.argv[1]).expanduser()
+    samples = Path(__file__).parent / "tests" / "samples"
+    for f in sorted(samples.glob("*")) if samples.exists() else []:
+        if f.suffix.lower() in Config.SUPPORTED_FORMATS:
+            return f
+    return samples / "(no sample)"
+
+
 def main():
-    # サンプルファイル
-    sample_file = Path(__file__).parent / "tests" / "samples" / "10 星間飛行.mp3"
+    # サンプルファイル（使い方: python test_write_tags.py [音楽ファイル]）
+    # 書込は必ず一時コピーに対して行い、元ファイルは変更しない
+    original = pick_sample()
+    sample_file = original
     
     print("=" * 60)
     print("MIR - タグ書き込みテスト")
     print("=" * 60)
     
-    if not sample_file.exists():
-        print(f"\n❌ サンプルファイルが見つかりません: {sample_file}")
+    if not original.exists():
+        print(f"\n❌ サンプルファイルが見つかりません: {original}")
         return
     
-    # タグライター初期化（バックアップ有効）
+    tmp_dir = Path(tempfile.mkdtemp(prefix="mir-write-test-"))
+    sample_file = tmp_dir / original.name
+    shutil.copy2(original, sample_file)
+    print(f"📋 一時コピーに書き込みます: {sample_file}")
+
+    # タグライター初期化（既定でバックアップ有効）
     writer = TagWriter(backup=True)
     
     # 現在のタグを確認

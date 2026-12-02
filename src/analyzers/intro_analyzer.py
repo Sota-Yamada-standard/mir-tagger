@@ -9,6 +9,7 @@ Demucs + PANNsを使用した高度な検出
 import numpy as np
 from typing import Dict, Any, List, Tuple
 from src.core.base_analyzer import BaseAnalyzer, AnalyzerRegistry
+from src.config import Config
 
 try:
     import torch
@@ -19,11 +20,9 @@ try:
 except ImportError:
     DEMUCS_AVAILABLE = False
 
-try:
-    from panns_inference import AudioTagging
-    PANNS_AVAILABLE = True
-except ImportError:
-    PANNS_AVAILABLE = False
+# PANNs は import 時に自動取得しようとするため遅延読込（src/utils/panns_loader.py）
+from src.utils.panns_loader import panns_available, load_audio_tagging
+PANNS_AVAILABLE = panns_available()
 
 
 @AnalyzerRegistry.register
@@ -101,7 +100,8 @@ class IntroAnalyzer(BaseAnalyzer):
     
     def _get_demucs_model(self):
         """Demucsモデル取得"""
-        if not DEMUCS_AVAILABLE:
+        # オフライン時は htdemucs の初回ダウンロードを避けてスキップ
+        if not DEMUCS_AVAILABLE or Config.offline():
             return None
         if IntroAnalyzer._demucs_model is None:
             IntroAnalyzer._demucs_model = get_model('htdemucs')
@@ -114,7 +114,7 @@ class IntroAnalyzer(BaseAnalyzer):
         if not PANNS_AVAILABLE:
             return None
         if IntroAnalyzer._panns_model is None:
-            IntroAnalyzer._panns_model = AudioTagging(checkpoint_path=None, device='cpu')
+            IntroAnalyzer._panns_model = load_audio_tagging(device='cpu')
         return IntroAnalyzer._panns_model
     
     def analyze(self, audio: np.ndarray, sample_rate: int) -> Dict[str, Any]:
@@ -148,7 +148,7 @@ class IntroAnalyzer(BaseAnalyzer):
             result.update(speech_result)
         
         # Demucsでソース分離（ドラム/ベース/ボーカル検出）
-        if DEMUCS_AVAILABLE:
+        if DEMUCS_AVAILABLE and not Config.offline():
             source_result = self._analyze_sources_demucs(audio, sample_rate)
             result['source_energy'] = source_result.get('source_energy', {})
             

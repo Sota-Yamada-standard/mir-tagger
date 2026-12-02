@@ -13,11 +13,9 @@ try:
 except ImportError:
     LIBROSA_AVAILABLE = False
 
-try:
-    from panns_inference import AudioTagging
-    PANNS_AVAILABLE = True
-except ImportError:
-    PANNS_AVAILABLE = False
+# PANNs は import 時に自動取得しようとするため遅延読込（src/utils/panns_loader.py）
+from src.utils.panns_loader import panns_available, load_audio_tagging
+PANNS_AVAILABLE = panns_available()
 
 
 @AnalyzerRegistry.register
@@ -79,7 +77,7 @@ class BeatAnalyzer(BaseAnalyzer):
         if not PANNS_AVAILABLE:
             return None
         if BeatAnalyzer._panns_model is None:
-            BeatAnalyzer._panns_model = AudioTagging(checkpoint_path=None, device='cpu')
+            BeatAnalyzer._panns_model = load_audio_tagging(device='cpu')
         return BeatAnalyzer._panns_model
     
     def analyze(self, audio: np.ndarray, sample_rate: int) -> Dict[str, Any]:

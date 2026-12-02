@@ -2,17 +2,19 @@
 ポストプロセッサー - 既存タグから派生タグを生成
 音声解析なしで高速にタグを追加・更新する
 
-使用例:
-    # 単一ファイル
-    python -m src.post_process /path/to/file.mp3 --add-club-tag
-    
-    # ディレクトリ（再帰的）
+使用例（-w を付けたときだけ書き込む。書込前に既定でバックアップ、--no-backup で無効）:
+    # 確認のみ（書込なし）
     python -m src.post_process /path/to/music/ --add-club-tag
     
-    # ドライラン（実際には書き込まない）
-    python -m src.post_process /path/to/music/ --add-club-tag --dry-run
+    # 単一ファイルに書込
+    python -m src.post_process /path/to/file.mp3 --add-club-tag -w
+    
+    # ディレクトリ（再帰的）に書込
+    python -m src.post_process /path/to/music/ --add-club-tag -w
 """
+import os
 import re
+import shutil
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Any
@@ -21,7 +23,7 @@ from dataclasses import dataclass
 # プロジェクトルートをパスに追加
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.metadata.tag_writer import TagWriter
+from src.metadata.tag_writer import TagWriter, add_backup_arguments, warn_no_backup
 from src.config import Config
 
 
@@ -162,8 +164,8 @@ class ClubTagProcessor:
     TAG_VALUE_YES = "Yes"
     TAG_VALUE_SUPER = "SuperYes"
     
-    def __init__(self):
-        self.tag_writer = TagWriter()
+    def __init__(self, backup: bool = True, backup_dir: Optional[str] = None):
+        self.tag_writer = TagWriter(backup=backup, backup_dir=backup_dir)
     
     def is_club_music(self, parsed: ParsedTags) -> bool:
         """
@@ -395,14 +397,19 @@ def main():
                         help='クラブミュージック判定タグ [Club:Yes] を追加（緩め、約3,677曲）')
     parser.add_argument('--add-super-club-tag', action='store_true',
                         help='厳選クラブミュージックタグ [Club:SuperYes] を追加（厳選、約296曲）')
+    parser.add_argument('-w', '--write', action='store_true',
+                        help='実際にファイルへ書き込む（指定しない場合は dry-run 表示のみ）')
     parser.add_argument('--dry-run', action='store_true',
-                        help='実際には書き込まず、結果のみ表示')
+                        help='書き込まず結果のみ表示（互換用。-w を付けない場合の既定動作）')
+    add_backup_arguments(parser)
     parser.add_argument('--no-recursive', action='store_true',
                         help='サブディレクトリを処理しない')
     parser.add_argument('-q', '--quiet', action='store_true',
                         help='進捗表示を抑制')
     
     args = parser.parse_args()
+    # 書込は -w 指定時のみ。--dry-run は -w より優先
+    args.dry_run = args.dry_run or not args.write
     
     if not args.add_club_tag and not args.add_super_club_tag:
         print("Error: --add-club-tag または --add-super-club-tag を指定してください", file=sys.stderr)
@@ -415,7 +422,28 @@ def main():
         print(f"Error: パスが存在しません: {args.path}", file=sys.stderr)
         sys.exit(1)
     
-    processor = ClubTagProcessor()
+    if not args.dry_run:
+        if args.backup_dir:
+            os.environ['MIR_TAGGER_BACKUP_DIR'] = args.backup_dir
+        if not args.backup:
+            warn_no_backup()
+        else:
+            # 書込対象は未確定のため、対象フォルダ内の音楽ファイル合計を上限として空き容量を確認
+            from src.config import Config
+            files = [path] if path.is_file() else [
+                f for f in path.rglob('*') if f.is_file() and Config.is_supported_format(str(f))
+            ]
+            total = sum(f.stat().st_size for f in files)
+            probe = Config.backup_dir()
+            while not probe.exists() and probe != probe.parent:
+                probe = probe.parent
+            free = shutil.disk_usage(probe).free
+            if free < total:
+                print(f"Error: バックアップ先の空き容量が不足 (必要上限 {total / 1e9:.2f}GB, 空き {free / 1e9:.2f}GB)。"
+                      f"--backup-dir で変更するか、--no-backup を明示してください", file=sys.stderr)
+                sys.exit(1)
+    
+    processor = ClubTagProcessor(backup=args.backup)
     
     # タグタイプを決定
     tag_type = 'super' if args.add_super_club_tag else 'yes'

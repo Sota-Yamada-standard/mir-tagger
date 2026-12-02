@@ -9,6 +9,7 @@ import numpy as np
 from typing import Dict, Any, Optional
 from pathlib import Path
 from src.core.base_analyzer import BaseAnalyzer, AnalyzerRegistry
+from src.config import Config
 
 # MusicBrainz検索（オプション）
 try:
@@ -51,7 +52,7 @@ class EraAnalyzer(BaseAnalyzer):
             use_musicbrainz: MusicBrainz検索を有効にするか
             include_exact_year: 正確な年もタグに出力するか
         """
-        self.use_musicbrainz = use_musicbrainz and MUSICBRAINZ_AVAILABLE
+        self.use_musicbrainz = use_musicbrainz and MUSICBRAINZ_AVAILABLE and not Config.offline()
         self.include_exact_year = include_exact_year
         self._metadata = {}  # 外部から設定されるメタデータ
     

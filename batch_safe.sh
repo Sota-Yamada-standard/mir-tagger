@@ -8,10 +8,14 @@
 #   ./batch_safe.sh 30 200    # 30曲ごと、最大200回
 #   nohup ./batch_safe.sh 50 > batch.log 2>&1 &  # バックグラウンド実行
 
+# BACKUP=0 でバックアップ無効（既定は有効。保存先は MIR_TAGGER_BACKUP_DIR、既定 ~/.mir-tagger/backups）
+BACKUP=${BACKUP:-1}
+if [ "$BACKUP" = "0" ]; then BACKUP_PY=False; else BACKUP_PY=True; fi
+
 BATCH_SIZE=${1:-50}   # デフォルト50曲ずつ（メモリ安全優先）
 MAX_ITERATIONS=${2:-500}  # 最大500回（25000曲対応）
 
-cd /Users/hanyanty/projects/mir-tagger
+cd "$(dirname "$0")"
 source venv/bin/activate
 
 echo "========================================"
@@ -19,6 +23,7 @@ echo "  メモリ安全バッチ処理"
 echo "========================================"
 echo "バッチサイズ: ${BATCH_SIZE}曲"
 echo "最大イテレーション: ${MAX_ITERATIONS}回"
+if [ "$BACKUP_PY" = "True" ]; then echo "バックアップ: 有効"; else echo "⚠️ バックアップ: 無効 (BACKUP=0)"; fi
 echo "開始時刻: $(date)"
 echo ""
 
@@ -67,7 +72,7 @@ error = 0
 
 for i, f in enumerate(untagged, 1):
     start = time.time()
-    result = process_file(str(f), True, False, 'comment')
+    result = process_file(str(f), True, ${BACKUP_PY}, 'comment')
     elapsed = time.time() - start
     
     if result['status'] == 'success':

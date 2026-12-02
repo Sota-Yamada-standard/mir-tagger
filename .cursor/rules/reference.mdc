@@ -8,54 +8,7 @@ alwaysApply: true
 
 # 機能リファレンス
 
-**詳細は `doc/機能リファレンス.md` を参照してください。**
+詳細は `doc/機能リファレンス.md`、要約と更新ルールの正本は **`AGENTS.md`** §5・§6。
 
-## クイックリファレンス
-
-### タグ形式
-
-`[TagName:Value]` 形式で、Comment欄に連結出力：
-
-```
-[Downbeat:1][Dance:High][Energy:VeryHigh][Genre:pop][Genre:anime][SpeechIntro:5s][MusicAt:5s][Key:Eb]
-```
-
-### アナライザー一覧
-
-| 名前 | 主な出力タグ |
-|------|-------------|
-| DanceabilityAnalyzer | `[Dance:High/Medium/Low]` |
-| EnergyAnalyzer | `[Energy:VeryHigh/High/Medium/Low]` |
-| KeyAnalyzer | `[Key:Am]` `[Key:Eb]` など |
-| GenreAnalyzer | `[Genre:pop]` など（複数可）+ `[Attr:vocal-female]` など |
-| **AnisongAnalyzer** | `[Genre:anime]` `[Anime:作品名]` `[AnimeTheme:OP/ED/Insert]` （MAL DB照合） |
-| **EraAnalyzer** | `[Era:1980s/1990s/2000s/2010s/2020s]` `[Year:XXXX]` （メタデータから） |
-| MoodAnalyzer | `[Mood:happy/sad/relaxed/aggressive]` （複数可） |
-| BeatAnalyzer | `[Downbeat:1-4]` `[Meter:Irregular]` `[BPMChange:Yes]` |
-| IntroAnalyzer | `[SpeechIntro:Xs]` `[MusicAt:Xs]` `[Intro:Acapella/Singing/Vocal/Drums/Inst/Full]` `[BeatAt:Xs]` |
-
-### アニソン判定について
-
-- `[Genre:anime]`はMyAnimeList DB照合で判定（高精度）
-- GenreAnalyzerのルールベース判定は廃止
-- キャッシュ構築が必要: `build_popular_anime_cache()`
-
-### テスト用サンプル
-
-```bash
-# 星間飛行（セリフで始まる曲）
-python -m src.main "/Users/hanyanty/Music/Music/Media.localized/Music/ランカ・リー＝中島 愛/「マクロスF(フロンティア)」VOCAL COLLECTION 娘たま♀ (Disc1)/10 星間飛行.mp3" -w --backup
-```
-
----
-
-## ⚠️ 更新ルール
-
-以下の場合は `doc/機能リファレンス.md` を更新してください：
-
-1. **新しいアナライザーを追加**したとき
-2. **新しいタグを追加**したとき
-3. **パラメータや閾値を変更**したとき
-4. **検出ロジックを変更**したとき
-
-更新後は `doc/機能リファレンス.md` の更新履歴テーブルにも追記すること。
+- タグ例・アナライザー一覧・アニソン判定 → AGENTS.md §5
+- 機能追加・タグ追加・閾値変更・検出ロジック変更時は `doc/機能リファレンス.md` と更新履歴を更新 → §6

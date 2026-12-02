@@ -4,14 +4,31 @@ MP3, FLAC, M4A, AIFFなど複数形式に対応
 """
 from pathlib import Path
 from typing import Optional, Dict, Any, List
+import hashlib
 import shutil
 from datetime import datetime
 
+from src.config import Config
 from mutagen import File as MutagenFile
 from mutagen.id3 import ID3, COMM, TCON, TIT1
 from mutagen.flac import FLAC
 from mutagen.mp4 import MP4
 from mutagen.aiff import AIFF
+
+
+def add_backup_arguments(parser) -> None:
+    """CLI 共通のバックアップ/オフライン引数を追加する（書込は既定でバックアップ）"""
+    parser.add_argument('--backup', dest='backup', action='store_true', default=True,
+                        help='Backup before writing (default: enabled; kept for compatibility)')
+    parser.add_argument('--no-backup', dest='backup', action='store_false',
+                        help='Do NOT back up before writing (explicit opt-out)')
+    parser.add_argument('--backup-dir', metavar='DIR', default=None,
+                        help='Backup directory (default: MIR_TAGGER_BACKUP_DIR or ~/.mir-tagger/backups)')
+
+
+def warn_no_backup() -> None:
+    import sys
+    print("⚠️ no backup: original files will be modified without a backup", file=sys.stderr)
 
 
 class TagWriter:
@@ -31,32 +48,47 @@ class TagWriter:
     # Comment欄に書き込む際の説明
     COMMENT_DESCRIPTION = "MIR"
     
-    def __init__(self, backup: bool = False, backup_dir: Optional[str] = None):
+    def __init__(self, backup: bool = True, backup_dir: Optional[str] = None):
         """
         Args:
-            backup: 書き込み前にバックアップを作成するか
-            backup_dir: バックアップ先ディレクトリ（Noneの場合は元ファイルと同じ場所）
+            backup: 書き込み前にバックアップを作成するか（既定 True。無効化は明示的に）
+            backup_dir: バックアップ先ディレクトリ（None の場合は Config.backup_dir()。
+                        元ファイルのフォルダには作らない）
         """
         self.backup = backup
-        self.backup_dir = Path(backup_dir) if backup_dir else None
-    
+        self.backup_dir = Path(backup_dir).expanduser() if backup_dir else None
+
+    def _resolve_backup_dir(self) -> Path:
+        return self.backup_dir if self.backup_dir else Config.backup_dir()
+
     def _create_backup(self, file_path: Path) -> Optional[Path]:
-        """ファイルのバックアップを作成"""
+        """
+        ファイルのバックアップを作成
+
+        保存先: <backup_dir>/<YYYYmmdd>/<HHMMSS>_<sha1(絶対path)[:8]>_<元ファイル名>
+        同日フォルダの manifest.tsv に（時刻・元path・backup path・元sha256）を追記する。
+        コピー失敗・サイズ不一致のときは例外を投げ、呼び出し側は書き込まない。
+        """
         if not self.backup:
             return None
-        
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        backup_name = f"{file_path.stem}_backup_{timestamp}{file_path.suffix}"
-        
-        if self.backup_dir:
-            self.backup_dir.mkdir(parents=True, exist_ok=True)
-            backup_path = self.backup_dir / backup_name
-        else:
-            backup_path = file_path.parent / backup_name
-        
+
+        now = datetime.now()
+        abs_path = file_path.resolve()
+        path_hash = hashlib.sha1(str(abs_path).encode("utf-8")).hexdigest()[:8]
+        day_dir = self._resolve_backup_dir() / now.strftime("%Y%m%d")
+        day_dir.mkdir(parents=True, exist_ok=True)
+        backup_path = day_dir / f"{now.strftime('%H%M%S')}_{path_hash}_{file_path.name}"
+
         shutil.copy2(file_path, backup_path)
+        if backup_path.stat().st_size != file_path.stat().st_size:
+            backup_path.unlink(missing_ok=True)
+            raise OSError(f"Backup size mismatch, aborting write: {file_path.name}")
+
+        sha256 = hashlib.sha256(file_path.read_bytes()).hexdigest()
+        with open(day_dir / "manifest.tsv", "a", encoding="utf-8") as f:
+            f.write(f"{now.isoformat(timespec='seconds')}\t{abs_path}\t{backup_path}\t{sha256}\n")
         return backup_path
-    
+
     def write_tags(
         self,
         file_path: str,

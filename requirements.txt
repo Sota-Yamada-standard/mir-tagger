@@ -1,47 +1,35 @@
 # MIR-Tagger - Music Information Retrieval System
 # 音楽解析・自動タグ付けシステム
-# 最終更新: 2026-01-09
+# Python 3.12（arm64 ネイティブ）前提。再現したいときは requirements-lock.txt を使う。
 
-# ============================================
 # Core Audio Analysis
-# ============================================
-essentia>=2.1b6           # 基本音声解析、Key/Danceability/Energy検出
-essentia-tensorflow>=2.1b6 # MusiCNNモデル（ジャンル分類）
-librosa>=0.10.0           # 拍解析、オンセット検出
-numpy>=1.25               # 数値計算
+# TF モデル用の essentia-tensorflow は essentia.standard も含む。essentia 本体とは併用しない。
+essentia-tensorflow==2.1b6.dev1389
+librosa>=0.10,<1.0
+numpy>=1.25,<3
 
-# ============================================
-# Deep Learning Framework
-# ============================================
-torch>=2.0.0              # PANNs/Demucs用（MPS加速対応）
-torchaudio>=2.0.0         # 音声処理
+# Deep Learning Framework (PANNs / Demucs、MPS 加速対応)
+torch>=2.1
 
-# ============================================
 # Audio Source Separation
-# ============================================
-demucs>=4.0.0             # 音源分離（vocals/drums/bass/other）
+demucs>=4.0,<5
 
-# ============================================
 # Audio Classification (PANNs)
-# ============================================
-# PANNsモデルは手動ダウンロードが必要:
-#   - ~/panns_data/Cnn14_mAP=0.431.pth
-#   - ~/panns_data/class_labels_indices.csv
-# ダウンロード元: https://zenodo.org/record/3987831
+# panns-inference は import 時に ~/panns_data へ自動取得しようとする。
+# 本プロジェクトは src/utils/panns_loader.py で遅延 import し、自動ダウンロードはしない。
+# モデルは手動配置: ~/panns_data/Cnn14_mAP=0.431.pth と class_labels_indices.csv
+#   取得元: https://zenodo.org/record/3987831
+panns-inference==0.1.1
 
-# ============================================
 # Metadata Handling
-# ============================================
-mutagen>=1.47.0           # ID3タグ読み書き
+mutagen>=1.47
 
-# ============================================
 # Utilities
-# ============================================
-pyyaml>=6.0               # 設定ファイル
-tqdm>=4.66.0              # プログレスバー
+pyyaml>=6.0
+tqdm>=4.66
 
-# ============================================
-# 非推奨/不使用
-# ============================================
-# madmom>=0.16.1          # 拍解析（librosaに変更、依存関係問題のため）
-# tensorflow>=2.15.0      # AVX問題のため不使用、essentiaのみで十分
+# 任意: era の年検索に使う。無ければ自動で無効になる。
+# musicbrainzngs>=0.7
+
+# essentia モデル（msd-musicnn-1.pb、mood_*-msd-musicnn-1.pb）の配置先は
+# 環境変数 MIR_TAGGER_ESSENTIA_MODELS_DIR（既定 ~/essentia_models）。取得元: https://essentia.upf.edu/models

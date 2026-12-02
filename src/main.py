@@ -3,6 +3,7 @@ MIR - Music Information Retrieval System
 メインエントリポイント
 """
 import json
+import os
 import sys
 from pathlib import Path
 from typing import List, Optional, Dict, Any
@@ -13,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from src.core.audio_loader import AudioLoader
 from src.core.base_analyzer import AnalyzerRegistry
 from src.config import Config
-from src.metadata.tag_writer import TagWriter
+from src.metadata.tag_writer import TagWriter, add_backup_arguments, warn_no_backup
 
 # アナライザーを自動インポート（登録）
 import src.analyzers
@@ -222,12 +223,15 @@ def main():
     parser.add_argument('-l', '--list', action='store_true', help='List available analyzers')
     parser.add_argument('-w', '--write', action='store_true', 
                         help='Write tags to file (Comment field)')
-    parser.add_argument('--backup', action='store_true',
-                        help='Create backup before writing tags')
+    add_backup_arguments(parser)
+    parser.add_argument('--offline', action='store_true',
+                        help='No external network (MusicBrainz/Jikan/model downloads)')
     parser.add_argument('--field', choices=['comment', 'grouping'], default='comment',
                         help='Field to write tags to (default: comment)')
     
     args = parser.parse_args()
+    if args.offline:
+        os.environ['MIR_TAGGER_OFFLINE'] = '1'
     
     if args.list:
         print("Available analyzers:")
@@ -249,7 +253,9 @@ def main():
         
         # タグ書き込み
         if args.write:
-            writer = TagWriter(backup=args.backup)
+            if not args.backup:
+                warn_no_backup()
+            writer = TagWriter(backup=args.backup, backup_dir=args.backup_dir)
             write_result = writer.write_tags(
                 file_path=args.file,
                 tags=results['tags'],
