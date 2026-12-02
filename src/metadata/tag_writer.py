@@ -77,7 +77,13 @@ class TagWriter:
         path_hash = hashlib.sha1(str(abs_path).encode("utf-8")).hexdigest()[:8]
         day_dir = self._resolve_backup_dir() / now.strftime("%Y%m%d")
         day_dir.mkdir(parents=True, exist_ok=True)
-        backup_path = day_dir / f"{now.strftime('%H%M%S')}_{path_hash}_{file_path.name}"
+        base_name = f"{now.strftime('%H%M%S')}_{path_hash}_{file_path.name}"
+        backup_path = day_dir / base_name
+        # 同じ秒・同じファイルでも既存バックアップを上書きしない（連番サフィックス）
+        n = 1
+        while backup_path.exists():
+            backup_path = day_dir / f"{base_name}.{n}"
+            n += 1
 
         shutil.copy2(file_path, backup_path)
         if backup_path.stat().st_size != file_path.stat().st_size:

@@ -80,3 +80,26 @@ def test_explicit_backup_dir_overrides_config(make_audio, tmp_path):
     custom = tmp_path / "custom"
     result = TagWriter(backup_dir=str(custom)).write_tags(str(src), "[Key:Am]", append=False)
     assert result["backup_path"].startswith(str(custom))
+
+
+def test_backup_same_second_does_not_overwrite(tmp_path, monkeypatch):
+    """同じ秒・同じファイルで 2 回バックアップしても、先のバックアップを上書きしない"""
+    import src.metadata.tag_writer as tw
+    from datetime import datetime as real_dt
+
+    class FixedDT(real_dt):
+        @classmethod
+        def now(cls, tz=None):
+            return real_dt(2026, 1, 2, 3, 4, 5)
+
+    monkeypatch.setattr(tw, "datetime", FixedDT)
+    src = tmp_path / "music" / "track.bin"
+    src.parent.mkdir()
+    src.write_bytes(b"first-version")
+    w = TagWriter()
+    b1 = w._create_backup(src)
+    src.write_bytes(b"second-version-longer")
+    b2 = w._create_backup(src)
+    assert b1 != b2
+    assert b1.read_bytes() == b"first-version"
+    assert b2.read_bytes() == b"second-version-longer"
